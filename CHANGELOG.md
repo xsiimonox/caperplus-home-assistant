@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## Unreleased
+
+- Cloud-Anfragen laufen über das gemeinsame Modul `gizwits_cloud.py` (identisch mit Jebao Studio). Anmeldung, TLS und Kalibrierbefehl unverändert; neue Tests gegen eine simulierte Cloud.
+
 ## 0.3.0
 
 - Gemeinsame Aquarium-Designsprache 0.2.0: Türkis, einheitliche Karten, Typografie, Bedienelemente und Tastaturfokus.
