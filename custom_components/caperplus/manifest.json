@@ -1,7 +1,9 @@
 {
   "domain": "caperplus",
   "name": "CaperPlus Cloud",
-  "codeowners": [],
+  "codeowners": [
+    "@xsiimonox"
+  ],
   "config_flow": true,
   "dependencies": [
     "panel_custom",
@@ -9,8 +11,8 @@
     "frontend"
   ],
   "documentation": "https://github.com/xsiimonox/caperplus-home-assistant",
-  "issue_tracker": "https://github.com/xsiimonox/caperplus-home-assistant/issues",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/xsiimonox/caperplus-home-assistant/issues",
   "requirements": [],
   "version": "0.3.0"
 }
