@@ -1,7 +1,7 @@
 {
   "domain": "caperplus",
   "name": "CaperPlus Cloud",
-  "codeowners": [],
+  "codeowners": ["@xsiimonox"],
   "config_flow": true,
   "dependencies": [
     "panel_custom",
