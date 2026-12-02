@@ -102,3 +102,28 @@ async def test_cancel_without_running_calibration_fails(hass, setup):
     _, device = setup
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(DOMAIN, "cancel_ph_calibration", {"device_id": device.id}, blocking=True)
+
+
+async def test_measurement_interval_is_adjustable_and_saved(hass, setup):
+    entry, _ = setup
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    number = next(s for s in hass.states.async_all("number") if s.entity_id.endswith("messintervall"))
+    assert float(number.state) == 60 and coordinator.scan_interval == 60
+    reads = coordinator.api.reads
+
+    await hass.services.async_call("number", "set_value", {"entity_id": number.entity_id, "value": 15}, blocking=True)
+    await hass.async_block_till_done()
+
+    assert coordinator.scan_interval == 15
+    assert entry.options["scan_interval"] == 15
+    assert float(hass.states.get(number.entity_id).state) == 15
+    # Fresh values are fetched right away, not only after the next interval.
+    assert coordinator.api.reads > reads
+
+
+def test_interval_is_kept_in_range():
+    from custom_components.caperplus.coordinator import clamp_interval
+
+    assert clamp_interval(1) == 10
+    assert clamp_interval(99999) == 3600
+    assert clamp_interval(30.4) == 30

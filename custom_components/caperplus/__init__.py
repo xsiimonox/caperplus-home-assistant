@@ -11,13 +11,13 @@ import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
 from .api import CaperPlusApi
-from .const import CONF_PASSWORD, CONF_USERNAME, DOMAIN
+from .const import CONF_PASSWORD, CONF_SCAN_INTERVAL, CONF_USERNAME, DEFAULT_SCAN_INTERVAL, DOMAIN
 from .api import CaperPlusApiError
 from .coordinator import CaperPlusCoordinator
 from .stability import StabilityCriteria
 from .panel import async_register_panel, async_remove_panel
 
-PLATFORMS: list[Platform] = [Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.NUMBER]
 
 
 CALIBRATE_SCHEMA = vol.Schema(
@@ -90,7 +90,9 @@ def hass_device_registry(hass):
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up CaperPlus from a config entry."""
     api = CaperPlusApi(hass, entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
-    coordinator = CaperPlusCoordinator(hass, api)
+    coordinator = CaperPlusCoordinator(
+        hass, api, entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+    )
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     if not hass.services.has_service(DOMAIN, "calibrate_ph"):

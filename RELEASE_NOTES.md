@@ -1,7 +1,6 @@
-# CaperPlus 0.4.1: Kalibrierbefehl korrigiert
+# CaperPlus 0.4.2: einstellbares Messintervall, Live-Anzeige
 
-- Behoben: Die Cloud lehnte den Kalibrierbefehl mit HTTP 400 ab. Er wird jetzt im Gizwits-Format (`attrs`) gesendet.
-- Fehlermeldungen der Cloud enthalten jetzt den Gizwits-Fehlercode und -text.
-- Die Stabilitätsprüfung wartet auf mindestens eine neue Meldung des Q2 seit dem Start. Das Panel zeigt, wie viele neue Meldungen kamen und wann die letzte war.
+- Messintervall im Normalbetrieb einstellbar (10 s bis 60 min), im Panel unter „Verbindung“ oder über die Entität „Messintervall“. Bleibt nach Neustart erhalten.
+- Behoben: Die Anzeige blieb stehen, nachdem z. B. „Details & Verlauf“ geöffnet wurde. Sie aktualisiert sich jetzt automatisch, die Kurven laden bei neuen Werten nach.
 
-Nach dem Update Home Assistant vollständig neu starten und die Oberfläche neu laden. Geprüft mit simulierter Cloud und simuliertem Q2; der korrigierte Befehl ist noch nicht an einem echten Q2 bestätigt.
+Nach dem Update Home Assistant vollständig neu starten und die Oberfläche neu laden. Geprüft mit simuliertem Q2 in Home Assistant und im Browser.
