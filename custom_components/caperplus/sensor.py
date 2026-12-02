@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import CaperPlusCoordinator
+from .coordinator import CALIBRATION_PHASES, CaperPlusCoordinator
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -58,9 +58,25 @@ async def async_setup_entry(
     """Set up Q2 sensors."""
     coordinator: CaperPlusCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        CaperPlusSensor(coordinator, did, description)
-        for did in coordinator.devices
-        for description in SENSORS
+        [
+            *(
+                CaperPlusSensor(coordinator, did, description)
+                for did in coordinator.devices
+                for description in SENSORS
+            ),
+            *(CaperPlusCalibrationSensor(coordinator, did) for did in coordinator.devices),
+        ]
+    )
+
+
+def _device_info(coordinator: CaperPlusCoordinator, did: str) -> DeviceInfo:
+    device = coordinator.devices.get(did, {})
+    return DeviceInfo(
+        identifiers={(DOMAIN, did)},
+        name=device.get("dev_alias") or device.get("remark") or "CaperPlus Q2",
+        manufacturer="CaperPlus",
+        model="Q2",
+        serial_number=device.get("mac"),
     )
 
 
@@ -84,15 +100,47 @@ class CaperPlusSensor(CoordinatorEntity[CaperPlusCoordinator], SensorEntity):
 
     @property
     def device_info(self) -> DeviceInfo:
-        device = self.coordinator.devices.get(self._did, {})
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._did)},
-            name=device.get("dev_alias") or device.get("remark") or "CaperPlus Q2",
-            manufacturer="CaperPlus",
-            model="Q2",
-            serial_number=device.get("mac"),
-        )
+        return _device_info(self.coordinator, self._did)
 
     @property
     def native_value(self) -> float | int | None:
         return self._description.value(self.coordinator.data.get(self._did, {}))
+
+
+class CaperPlusCalibrationSensor(CoordinatorEntity[CaperPlusCoordinator], SensorEntity):
+    """Live status of the pH calibration: waiting for stability or calibrating."""
+
+    _attr_has_entity_name = True
+    _attr_name = "pH-Kalibrierung"
+    _attr_icon = "mdi:test-tube"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = CALIBRATION_PHASES
+    _attr_translation_key = "calibration"
+    # The live curve changes every few seconds; keep it out of the database.
+    _unrecorded_attributes = frozenset({"samples", "last_reading_at", "elapsed", "readings"})
+
+    def __init__(self, coordinator: CaperPlusCoordinator, did: str) -> None:
+        super().__init__(coordinator)
+        self._did = did
+        self._attr_unique_id = f"{did}_calibration"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return _device_info(self.coordinator, self._did)
+
+    @property
+    def available(self) -> bool:
+        # The status stays readable even when a cloud refresh failed.
+        return True
+
+    @property
+    def native_value(self) -> str:
+        return self.coordinator.calibration_status(self._did)["phase"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            key: value
+            for key, value in self.coordinator.calibration_status(self._did).items()
+            if key != "phase"
+        }

@@ -15,5 +15,20 @@
       "cannot_connect": "Cloud-Verbindung fehlgeschlagen: {detail}",
       "no_q2_devices": "In diesem Konto wurde kein CaperPlus Q2 gefunden."
     }
+  },
+  "entity": {
+    "sensor": {
+      "calibration": {
+        "name": "pH-Kalibrierung",
+        "state": {
+          "idle": "Bereit",
+          "stabilizing": "Wartet auf stabilen Messwert",
+          "calibrating": "Kalibriert",
+          "done": "Abgeschlossen",
+          "error": "Fehler",
+          "cancelled": "Abgebrochen"
+        }
+      }
+    }
   }
 }

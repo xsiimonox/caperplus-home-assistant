@@ -2,7 +2,7 @@
 
 ![CaperPlus Aquarium Logo](custom_components/caperplus/www/logo.svg)
 
-Version **0.3.0** · [Änderungsprotokoll](CHANGELOG.md) ·
+Version **0.4.0** · [Änderungsprotokoll](CHANGELOG.md) ·
 [Releases](https://github.com/xsiimonox/caperplus-home-assistant/releases)
 
 **Status: experimentell.** Die Datenpunktdefinition wurde erfolgreich aus der
@@ -66,13 +66,39 @@ Vor dem Start:
 1. Eine frische, passende pH-Pufferlösung bereitstellen (Q2 unterstützt u. a.
    pH 4.00, 6.86, 7.00, 9.18, 9.21 und 10.00).
 2. Sonde mit destilliertem Wasser spülen und vorsichtig abtupfen.
-3. Sonde in die ausgewählte Lösung geben und warten, bis der Messwert stabil
-   ist. Den Pufferwert passend zur Temperatur der Lösung wählen.
-4. In Home Assistant **Entwicklerwerkzeuge → Aktionen** öffnen und die Aktion
-   `caperplus.calibrate_ph` ausführen. Q2-Gerät und Pufferwert auswählen.
-5. Die Sonde während des Ablaufs in der Lösung lassen. Erst nach der
+3. Sonde in die ausgewählte Lösung geben. Den Pufferwert passend zur
+   Temperatur der Lösung wählen.
+4. Im Panel **CaperPlus Aquarium → pH-Kalibrierung** Puffer wählen, bestätigen
+   und starten. Alternativ in **Entwicklerwerkzeuge → Aktionen** die Aktion
+   `caperplus.calibrate_ph` mit Q2-Gerät und Pufferwert ausführen.
+5. Die Integration misst den pH-Wert jetzt alle 5 Sekunden und wartet, bis er
+   stabil ist. Erst dann sendet sie den Kalibrierbefehl an den Q2.
+6. Die Sonde während des Ablaufs in der Lösung lassen. Erst nach dem
    Abschluss der Aktion entnehmen; danach spülen. Bei einem Fehler zeigt Home
    Assistant eine Fehlermeldung. Den Messwert danach mit der Pufferlösung prüfen.
+
+### Stabilitätsprüfung
+
+Stabil heißt: Höchster minus niedrigster Messwert bleibt für die eingestellte
+Zeit (Standard 60 Sekunden) innerhalb der erlaubten Schwankung (Standard
+0,02 pH, also etwa ±0,01 pH). Ein Ausreißer startet die Zeit neu. Wird der
+Wert innerhalb von 15 Minuten nicht stabil, bricht die Aktion ab, ohne das
+Gerät zu kalibrieren. Im Panel lassen sich Schwankung (streng/normal/locker)
+und Dauer wählen; die Aktion hat dafür die optionalen Felder
+`stable_tolerance`, `stable_seconds`, `max_wait_minutes` und
+`wait_for_stable` (aus = sofort kalibrieren wie bisher).
+
+Während des Wartens zeigt das Panel live Status, aktuellen pH-Wert,
+Schwankung, Abstand zum Puffer, den Stabilitätsfortschritt in Prozent und die
+Messkurve. Derselbe Status steht im Sensor **pH-Kalibrierung** (Zustände
+Bereit, Wartet auf stabilen Messwert, Kalibriert, Abgeschlossen, Fehler,
+Abgebrochen; Details als Attribute). Solange noch gewartet wird, bricht
+**Warten abbrechen** bzw. die Aktion `caperplus.cancel_ph_calibration` ab.
+Ein bereits an den Q2 gesendeter Kalibrierbefehl lässt sich nicht abbrechen.
+
+Hinweis: Die Werte kommen aus der Gizwits-Cloud. Meldet der Q2 dort selten
+neue Werte, kann ein Wert stabil erscheinen, weil er sich nicht ändert. Die
+Anzeige „zuletzt vor … s“ und die Kurve helfen bei der Einschätzung.
 
 Diese Aktion kalibriert einen Pufferpunkt pro Aufruf. Wiederhole den Ablauf
 mit einem zweiten geeigneten Puffer nur, wenn das für deine Messung nötig ist.

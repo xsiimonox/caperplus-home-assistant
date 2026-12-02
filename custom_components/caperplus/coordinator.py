@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 import asyncio
 import logging
+import time
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -13,6 +14,31 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import CaperPlusApi, CaperPlusApiError, CaperPlusAuthError
 from .const import CALIBRATION_TIMEOUT, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .stability import StabilityCriteria, StabilityTracker
+
+# Phases shown by the calibration status sensor.
+PHASE_IDLE = "idle"
+PHASE_STABILIZING = "stabilizing"
+PHASE_CALIBRATING = "calibrating"
+PHASE_DONE = "done"
+PHASE_ERROR = "error"
+PHASE_CANCELLED = "cancelled"
+CALIBRATION_PHASES = [
+    PHASE_IDLE, PHASE_STABILIZING, PHASE_CALIBRATING, PHASE_DONE, PHASE_ERROR, PHASE_CANCELLED,
+]
+# Readings kept in the status for the live curve.
+STATUS_SAMPLES = 60
+# Seconds between polls while waiting for the device confirmation.
+CONFIRMATION_POLL = 1
+
+
+class CalibrationCancelled(CaperPlusApiError):
+    """The user stopped the calibration while waiting for a stable reading."""
+
+
+def _ph(attrs: dict[str, Any]) -> float | None:
+    value = attrs.get("ph")
+    return value / 100 if isinstance(value, (int, float)) else None
 
 
 def _entity_data(payload: dict[str, Any]) -> dict[str, Any]:
@@ -41,23 +67,131 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self.api = api
         self.devices: dict[str, dict[str, Any]] = {}
         self._calibrating: set[str] = set()
+        self._cancel: dict[str, asyncio.Event] = {}
+        # Live calibration status per device, shown by a status sensor.
+        self.calibration: dict[str, dict[str, Any]] = {}
 
-    async def async_calibrate_ph(self, did: str, target_ph: float) -> None:
-        """Run one Q2 buffer calibration and wait for device confirmation."""
+    def calibration_status(self, did: str) -> dict[str, Any]:
+        """Current calibration status of one Q2."""
+        return self.calibration.get(did) or {"phase": PHASE_IDLE}
+
+    def _set_status(self, did: str, **changes: Any) -> None:
+        self.calibration[did] = {**self.calibration_status(did), **changes}
+        self.async_update_listeners()
+
+    async def async_calibrate_ph(
+        self, did: str, target_ph: float, criteria: StabilityCriteria | None = None
+    ) -> None:
+        """Run one Q2 buffer calibration and wait for device confirmation.
+
+        With ``criteria`` the pH is first read at regular intervals and the
+        calibration command is only sent once the reading is stable.
+        """
         if did in self._calibrating:
-            raise CaperPlusApiError("A calibration is already running for this Q2")
+            raise CaperPlusApiError("Für diesen Q2 läuft bereits eine Kalibrierung")
         self._calibrating.add(did)
+        self._cancel[did] = asyncio.Event()
+        self.calibration[did] = {
+            "phase": PHASE_IDLE,
+            "target_ph": target_ph,
+            "started_at": time.time(),
+            "message": None,
+        }
         try:
+            if criteria is not None:
+                await self._async_wait_for_stable(did, target_ph, criteria)
+            self._set_status(did, phase=PHASE_CALIBRATING, calibration_started_at=time.time())
             await self._async_calibrate_ph(did, target_ph)
+        except CalibrationCancelled as err:
+            self._set_status(did, phase=PHASE_CANCELLED, message=str(err), finished_at=time.time())
+            raise
+        except CaperPlusApiError as err:
+            self._set_status(did, phase=PHASE_ERROR, message=str(err), finished_at=time.time())
+            raise
+        except Exception:
+            self._set_status(did, phase=PHASE_ERROR, message="Unerwarteter Fehler", finished_at=time.time())
+            raise
+        else:
+            self._set_status(did, phase=PHASE_DONE, message=None, finished_at=time.time())
         finally:
             self._calibrating.discard(did)
+            self._cancel.pop(did, None)
+
+    def cancel_calibration(self, did: str) -> bool:
+        """Stop waiting for a stable reading. The device itself is untouched."""
+        if self.calibration_status(did).get("phase") != PHASE_STABILIZING:
+            return False
+        event = self._cancel.get(did)
+        if event is None:
+            return False
+        event.set()
+        return True
+
+    async def _async_wait_for_stable(
+        self, did: str, target_ph: float, criteria: StabilityCriteria
+    ) -> None:
+        """Read the pH regularly until it stays within the tolerance."""
+        tracker = StabilityTracker(criteria)
+        cancel = self._cancel[did]
+        start = time.monotonic()
+        self._set_status(
+            did,
+            phase=PHASE_STABILIZING,
+            tolerance=criteria.tolerance,
+            required_seconds=criteria.duration,
+            interval=criteria.interval,
+            timeout=criteria.timeout,
+            stable_seconds=0,
+            progress=0,
+            spread=None,
+            ph=None,
+            samples=[],
+            readings=0,
+        )
+        while True:
+            data = await self.api.async_get_latest(did)
+            attrs = _entity_data(data)
+            now = time.monotonic()
+            self.async_set_updated_data({**(self.data or {}), did: attrs})
+            ph = _ph(attrs)
+            if ph is not None:
+                tracker.add(now, ph)
+            spread = tracker.spread
+            self._set_status(
+                did,
+                ph=ph,
+                spread=None if spread is None else round(spread, 3),
+                stable_seconds=round(tracker.stable_seconds),
+                progress=round(tracker.progress * 100),
+                elapsed=round(now - start),
+                readings=self.calibration_status(did).get("readings", 0) + 1,
+                device_updated_at=data.get("updated_at"),
+                last_reading_at=time.time(),
+                samples=[
+                    [round(at - start, 1), value]
+                    for at, value in tracker.samples[-STATUS_SAMPLES:]
+                ],
+            )
+            if tracker.is_stable:
+                return
+            if now - start >= criteria.timeout:
+                raise CaperPlusApiError(
+                    f"pH-Wert wurde innerhalb von {round(criteria.timeout / 60)} Minuten nicht stabil "
+                    f"(Schwankung zuletzt {spread if spread is None else round(spread, 3)} pH, "
+                    f"erlaubt {criteria.tolerance} pH). Kalibrierung nicht gestartet."
+                )
+            try:
+                await asyncio.wait_for(cancel.wait(), criteria.interval)
+            except TimeoutError:
+                continue
+            raise CalibrationCancelled("Abgebrochen, bevor die Kalibrierung gestartet wurde")
 
     async def _async_calibrate_ph(self, did: str, target_ph: float) -> None:
         baseline = await self.api.async_get_latest(did)
         await self.api.async_start_ph_calibration(did, target_ph)
         seen_reset = False
-        for _ in range(CALIBRATION_TIMEOUT):
-            await asyncio.sleep(1)
+        for _ in range(round(CALIBRATION_TIMEOUT / CONFIRMATION_POLL)):
+            await asyncio.sleep(CONFIRMATION_POLL)
             data = await self.api.async_get_latest(did)
             attrs = _entity_data(data)
             self.async_set_updated_data({**(self.data or {}), did: attrs})
@@ -69,8 +203,8 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 await self.async_request_refresh()
                 return
             if isinstance(attrs.get("cal_end"), (int, float)) and attrs["cal_end"] > 1:
-                raise CaperPlusApiError("Q2 reported a pH calibration error")
-        raise CaperPlusApiError("Q2 pH calibration timed out")
+                raise CaperPlusApiError("Der Q2 meldet einen Fehler bei der pH-Kalibrierung")
+        raise CaperPlusApiError("Der Q2 hat die pH-Kalibrierung nicht rechtzeitig bestätigt")
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         try:

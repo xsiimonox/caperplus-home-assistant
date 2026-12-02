@@ -1,6 +1,6 @@
 calibrate_ph:
   name: pH-Sonde kalibrieren
-  description: Startet die Einpunktkalibrierung des ausgewählten CaperPlus Q2 mit einem Puffer.
+  description: Wartet auf einen stabilen pH-Messwert und startet dann die Einpunktkalibrierung des ausgewählten CaperPlus Q2 mit einem Puffer.
   fields:
     device_id:
       name: Gerät
@@ -28,3 +28,52 @@ calibrate_ph:
               value: "9.21"
             - label: "10.00"
               value: "10.00"
+    wait_for_stable:
+      name: Auf stabilen Messwert warten
+      description: Misst den pH-Wert regelmäßig und startet die Kalibrierung erst, wenn der Wert stabil ist.
+      default: true
+      selector:
+        boolean:
+    stable_tolerance:
+      name: Erlaubte Schwankung
+      description: Größter Unterschied zwischen höchstem und niedrigstem Messwert, der noch als stabil gilt.
+      default: 0.02
+      selector:
+        number:
+          min: 0.005
+          max: 0.2
+          step: 0.005
+          unit_of_measurement: pH
+          mode: box
+    stable_seconds:
+      name: Stabil für
+      description: So lange muss der Messwert innerhalb der erlaubten Schwankung bleiben.
+      default: 60
+      selector:
+        number:
+          min: 20
+          max: 600
+          step: 10
+          unit_of_measurement: s
+          mode: box
+    max_wait_minutes:
+      name: Höchstens warten
+      description: Wird der Wert in dieser Zeit nicht stabil, startet die Kalibrierung nicht.
+      default: 15
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+          mode: box
+cancel_ph_calibration:
+  name: Warten auf stabilen pH-Wert abbrechen
+  description: Bricht eine Kalibrierung ab, solange sie noch auf einen stabilen Messwert wartet. Eine bereits an das Gerät gesendete Kalibrierung läuft weiter.
+  fields:
+    device_id:
+      name: Gerät
+      description: CaperPlus Q2, dessen Kalibrierung abgebrochen werden soll.
+      required: true
+      selector:
+        device:
+          integration: caperplus
