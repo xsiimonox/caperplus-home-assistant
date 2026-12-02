@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.4.2
+
+- Messintervall im Normalbetrieb einstellbar (10 s bis 60 min): neue Entität „Messintervall“ und Auswahl im Panel unter „Verbindung“. Wird in den Integrationsoptionen gespeichert und sofort angewendet.
+- Behoben: Das Panel aktualisierte sich nicht mehr, nachdem z. B. „Details & Verlauf“ geöffnet wurde, weil der Fokus auf dem Knopf blieb. Jetzt pausiert die Live-Anzeige nur, solange eine Auswahlliste offen ist.
+- Die Verlaufskurven laden bei jedem neuen pH-Wert neu, nicht nur einmal pro Minute. „Letzte Cloud-Abfrage“ zeigt die tatsächliche letzte Abfrage.
+
 ## 0.4.1
 
 - Behoben: Der Kalibrierbefehl wurde von der Cloud mit HTTP 400 abgelehnt. Die Datenpunkte gehen jetzt im Gizwits-Format `{"attrs": {...}}` an `/app/control`, wie bei Jebao Studio.

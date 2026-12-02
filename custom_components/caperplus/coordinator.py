@@ -13,7 +13,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import CaperPlusApi, CaperPlusApiError, CaperPlusAuthError
-from .const import CALIBRATION_TIMEOUT, DEFAULT_SCAN_INTERVAL, DOMAIN
+from .const import CALIBRATION_TIMEOUT, DEFAULT_SCAN_INTERVAL, DOMAIN, MAX_SCAN_INTERVAL, MIN_SCAN_INTERVAL
 from .stability import StabilityCriteria, StabilityTracker
 
 # Phases shown by the calibration status sensor.
@@ -54,15 +54,22 @@ def _entity_data(payload: dict[str, Any]) -> dict[str, Any]:
     return {}
 
 
+def clamp_interval(seconds: float) -> int:
+    """Measurement interval in seconds, kept inside the supported range."""
+    return int(min(MAX_SCAN_INTERVAL, max(MIN_SCAN_INTERVAL, round(seconds))))
+
+
 class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
     """Poll all Q2 devices registered in the CaperPlus Cloud."""
 
-    def __init__(self, hass: HomeAssistant, api: CaperPlusApi) -> None:
+    def __init__(
+        self, hass: HomeAssistant, api: CaperPlusApi, scan_interval: float = DEFAULT_SCAN_INTERVAL
+    ) -> None:
         super().__init__(
             hass,
             logger=logging.getLogger(__name__),
             name=DOMAIN,
-            update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
+            update_interval=timedelta(seconds=clamp_interval(scan_interval)),
         )
         self.api = api
         self.devices: dict[str, dict[str, Any]] = {}
@@ -70,6 +77,17 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         self._cancel: dict[str, asyncio.Event] = {}
         # Live calibration status per device, shown by a status sensor.
         self.calibration: dict[str, dict[str, Any]] = {}
+
+    @property
+    def scan_interval(self) -> int:
+        """Seconds between two regular cloud queries."""
+        return int(self.update_interval.total_seconds())
+
+    async def async_set_scan_interval(self, seconds: float) -> int:
+        """Change the regular measurement interval and fetch fresh values now."""
+        self.update_interval = timedelta(seconds=clamp_interval(seconds))
+        await self.async_request_refresh()
+        return self.scan_interval
 
     def calibration_status(self, did: str) -> dict[str, Any]:
         """Current calibration status of one Q2."""

@@ -33,8 +33,17 @@ class CaperPlusAquarium extends HTMLElement {
   set hass(value) {aquariumTheme(this, value);
     this._hass = value;
     if (!this._loading && !this._loaded) this.loadDevices();
-    // Preserve focus and form inputs while Home Assistant updates its states.
-    if (this.shadowRoot.activeElement) return;
+    // New readings: refresh the curves too, not only the numbers.
+    const changed = this.state('ph')?.last_changed;
+    if (this._loaded && this._selected && changed && changed !== this._lastPhChange) {
+      if (this._lastPhChange) this.loadHistory();
+      this._lastPhChange = changed;
+    }
+    // Only an open selection list or a text field being typed in pauses the
+    // live update. Buttons and checkboxes keep focus after a click and must
+    // not freeze the display (that stopped all updates before 0.4.2).
+    const active = this.shadowRoot.activeElement;
+    if (active && (active.tagName === 'SELECT' || (active.tagName === 'INPUT' && active.type !== 'checkbox'))) return;
     this.render();
   }
   connectedCallback() {
@@ -56,6 +65,16 @@ class CaperPlusAquarium extends HTMLElement {
       if (this._selected) await this.loadHistory();
     } catch (e) { this._message = `Geräte konnten nicht geladen werden: ${e.message || e}`; }
     finally { this._loading = false; this.render(); }
+  }
+  numberEntity(key) {
+    return this._entities.find(e => e.device_id === this._selected && e.unique_id?.endsWith(`_${key}`) && e.entity_id.startsWith('number.'));
+  }
+  async setScanInterval(seconds) {
+    const id = this.numberEntity('scan_interval')?.entity_id;
+    if (!id) return;
+    try { await this._hass.callService('number', 'set_value', {entity_id:id, value:Number(seconds)}); this._message = ''; }
+    catch (e) { this._message = `Messintervall nicht gespeichert: ${e.message || e}`; }
+    this.render();
   }
   entity(key) {
     return this._entities.find(e => e.device_id === this._selected && e.unique_id?.endsWith(`_${key}`));
@@ -173,7 +192,13 @@ class CaperPlusAquarium extends HTMLElement {
   render() {
     const device = this._devices.find(d => d.id === this._selected);
     const ready = metrics.some(m => this.value(m.key) !== null);
-    const updated = this.state('ph')?.last_updated;
+    const phState = this.state('ph');
+    const updated = phState?.last_reported || phState?.last_updated;
+    const intervalId = this.numberEntity('scan_interval')?.entity_id;
+    const interval = Number(this._hass?.states[intervalId]?.state);
+    const presets = [10,15,30,60,120,300,600,900,1800,3600];
+    const intervalOptions = [...new Set([...presets, ...(Number.isFinite(interval) ? [interval] : [])])].sort((a,b)=>a-b);
+    const intervalLabel = v => v < 60 ? `${v} Sekunden` : v % 60 ? `${v} Sekunden` : v === 60 ? '1 Minute' : `${v/60} Minuten`;
     const overview = this._tab === 'overview';
     const cal = this.calStatus(), running = this.calRunning();
     this.shadowRoot.innerHTML = `<style>${styles}${AQUARIUM_DESIGN_CSS}</style><div class="app">
@@ -184,7 +209,7 @@ class CaperPlusAquarium extends HTMLElement {
       ${!device?`<section class="panel"><h2>${this._loading?'Geräte werden geladen …':'Kein Q2 verfügbar'}</h2><p>Füge unter Einstellungen → Geräte & Dienste die CaperPlus Cloud Integration hinzu.</p><button id="reload">Geräte neu laden</button></section>`:overview?`
       <div class="cards">${metrics.map(m=>`<section class="metric" style="--accent:${m.color}"><div class="metric-head"><span>${m.name}</span><span class="symbol">${m.icon}</span></div><div class="value">${this.value(m.key)===null?'—':this.value(m.key).toFixed(m.digits)} <small>${escapeHtml(this.unit(m))}</small></div><div class="metric-foot">${m.key==='tds'?'TDS ist kein Salinitätsmesswert':'Aktueller Cloud-Messwert'}</div><button class="detail" data-detail="${m.key}">Details & Verlauf ↗</button></section>`).join('')}</div>
       <section class="panel"><div class="section-head"><div><div class="eyebrow">ENTWICKLUNG</div><h2>Dein Riff im Verlauf</h2></div><div class="period">${[6,24,168].map(h=>`<button data-hours="${h}" class="${this._hours===h?'active':''}">${h===168?'7 Tage':h+' h'}</button>`).join('')}</div></div>${this._historyError?`<p role="status">${escapeHtml(this._historyError)}</p>`:''}${metrics.map(m=>`<article class="chart"><h3><span class="dot" style="background:${m.color}"></span>${m.name}<small>${escapeHtml(this.unit(m))}</small></h3>${this.chart(m)}</article>`).join('')}</section>
-      <div class="bottom"><section class="panel"><h2>Verbindung</h2><p><span class="dot" style="background:${ready?'#42d6d0':'#e8ad63'}"></span>${ready?'Messwerte verfügbar':'Keine aktuellen Werte'}</p><p>Letzte Zustandsaktualisierung: ${updated?escapeHtml(new Date(updated).toLocaleString('de-DE')):'—'}</p><p>WLAN-Signal: ${this.value('rssi')??'—'} / 7 · Cloud-Abfrage ca. 60 s</p><p class="muted">Zeitstempel zeigt den HA-Zustand. Cloud-Werte können älter sein.</p></section><section class="panel"><h2>Für dein Meerwasserbecken</h2><p>Beobachte besonders den Tagesgang von pH und Temperatur.</p><p class="muted">Der Q2-TDS-Wert ersetzt keine Salinitätsmessung. Salzgehalt separat mit einem geeigneten Meerwasser-Messgerät bestimmen.</p></section></div>`:`
+      <div class="bottom"><section class="panel"><h2>Verbindung</h2><p><span class="dot" style="background:${ready?'#42d6d0':'#e8ad63'}"></span>${ready?'Messwerte verfügbar':'Keine aktuellen Werte'}</p><p>Letzte Cloud-Abfrage: ${updated?escapeHtml(new Date(updated).toLocaleString('de-DE')):'—'}</p><p>WLAN-Signal: ${this.value('rssi')??'—'} / 7</p>${intervalId?`<label for="interval">Messintervall</label><select id="interval">${intervalOptions.map(v=>`<option value="${v}" ${v===interval?'selected':''}>${intervalLabel(v)}</option>`).join('')}</select>`:'<p>Messintervall: ca. 60 s</p>'}<p class="muted">Die Anzeige aktualisiert sich automatisch. Werte kommen aus der Cloud und können älter sein als die Abfrage.</p></section><section class="panel"><h2>Für dein Meerwasserbecken</h2><p>Beobachte besonders den Tagesgang von pH und Temperatur.</p><p class="muted">Der Q2-TDS-Wert ersetzt keine Salinitätsmessung. Salzgehalt separat mit einem geeigneten Meerwasser-Messgerät bestimmen.</p></section></div>`:`
       <section class="panel calibration"><div class="eyebrow">SONDENPFLEGE</div><h2>pH-Sonde kalibrieren</h2><p>Ein Pufferpunkt pro Durchlauf. Verwende frische Pufferlösung und den aufgedruckten Wert bei der Lösungstemperatur.</p><ol><li>Sonde spülen und vorsichtig abtupfen.</li><li>In die Pufferlösung stellen, Puffer auswählen und bestätigen.</li><li>Starten. Der Q2 misst den pH-Wert regelmäßig und kalibriert erst, wenn der Wert stabil ist.</li></ol>${this.liveCalibration()}<label for="buffer">pH der Pufferlösung</label><select id="buffer" ${running?'disabled':''}>${['4.00','6.86','7.00','9.18','9.21','10.00'].map(p=>`<option value="${p}" ${p===this._buffer?'selected':''}>pH ${p}</option>`).join('')}</select><label class="check"><input type="checkbox" id="wait-stable" ${this._waitStable?'checked':''} ${running?'disabled':''}> Erst auf stabilen Messwert warten (empfohlen)</label>${this._waitStable?`<div class="criteria"><div><label for="tolerance">Erlaubte Schwankung</label><select id="tolerance" ${running?'disabled':''}>${[['0.01','±0.005 pH (streng)'],['0.02','±0.01 pH (normal)'],['0.05','±0.025 pH (locker)']].map(([v,l])=>`<option value="${v}" ${v===this._tolerance?'selected':''}>${l}</option>`).join('')}</select></div><div><label for="stable-seconds">Stabil für</label><select id="stable-seconds" ${running?'disabled':''}>${['30','60','120','180'].map(v=>`<option value="${v}" ${v===this._stableSeconds?'selected':''}>${v} Sekunden</option>`).join('')}</select></div></div>`:''}<label class="check"><input type="checkbox" id="ready" ${this._ready?'checked':''} ${running?'disabled':''}> Die Sonde steht in der ausgewählten Pufferlösung.</label><button class="primary" id="calibrate" ${running?'disabled':''}>${running?(cal.phase==='stabilizing'?'Wartet auf stabilen Messwert …':'Kalibrierung läuft …'):'Kalibrierung starten'}</button><p class="muted">Experimenteller Cloud-Ablauf. Messung alle 5 Sekunden, höchstens 15 Minuten Warten auf Stabilität, danach Gerätebestätigung bis zu 180 Sekunden. Sonde währenddessen in der Lösung lassen. Bei Zeitüberschreitung Status in der Hersteller-App prüfen.</p></section>`}
       <footer>CaperPlus Q2 <span>Meerwasser · Monitoring & Sondenpflege</span></footer></main></div>`;
     const root=this.shadowRoot;
@@ -192,10 +217,11 @@ class CaperPlusAquarium extends HTMLElement {
     root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{this._tab=b.dataset.tab;this.render();});
     root.querySelectorAll('[data-hours]').forEach(b=>b.onclick=()=>{this._hours=Number(b.dataset.hours);this.loadHistory();this.render();});
     root.querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{const id=this.entity(b.dataset.detail)?.entity_id;if(id)this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));});
-    const select=root.querySelector('#device');if(select)select.onchange=()=>{this._selected=select.value;this._history={};this.loadHistory();this.render();};
+    const select=root.querySelector('#device');if(select)select.onchange=()=>{select.blur();this._selected=select.value;this._history={};this._lastPhChange=null;this.loadHistory();this.render();};
+    const intervalSelect=root.querySelector('#interval');if(intervalSelect)intervalSelect.onchange=()=>{intervalSelect.blur();this.setScanInterval(intervalSelect.value);};
     const start=root.querySelector('#calibrate');if(start)start.onclick=()=>this.calibrate();
     const cancel=root.querySelector('#cancel-cal');if(cancel)cancel.onclick=()=>this.cancelCalibration();
-    const bind=(id,apply)=>{const el=root.querySelector(id);if(el)el.onchange=()=>{apply(el);this.render();};};
+    const bind=(id,apply)=>{const el=root.querySelector(id);if(el)el.onchange=()=>{apply(el);if(el.tagName==='SELECT')el.blur();this.render();};};
     bind('#buffer',el=>{this._buffer=el.value;this._ready=false;});
     bind('#ready',el=>{this._ready=el.checked;});
     bind('#wait-stable',el=>{this._waitStable=el.checked;});

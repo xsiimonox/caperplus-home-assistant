@@ -2,7 +2,7 @@
 
 ![CaperPlus Aquarium Logo](custom_components/caperplus/www/logo.svg)
 
-Version **0.4.1** · [Änderungsprotokoll](CHANGELOG.md) ·
+Version **0.4.2** · [Änderungsprotokoll](CHANGELOG.md) ·
 [Releases](https://github.com/xsiimonox/caperplus-home-assistant/releases)
 
 **Status: experimentell.** Die Datenpunktdefinition wurde erfolgreich aus der
@@ -24,8 +24,13 @@ Geräts noch Änderungen an dessen Firmware. Die bisherige App bleibt nutzbar.
 4. Mit dem Konto anmelden, das du auch in der CaperPlus-App nutzt.
 
 Die Integration legt für jedes Q2 pH-, Wassertemperatur-, TDS- und
-WLAN-Signal-Sensoren an. Werte werden etwa einmal pro Minute aus der Cloud
-abgefragt.
+WLAN-Signal-Sensoren an. Werte werden standardmäßig einmal pro Minute aus der
+Cloud abgefragt. Das **Messintervall** (10 Sekunden bis 60 Minuten) lässt sich
+im Panel unter „Verbindung“ oder an der Entität „Messintervall“ des Geräts
+einstellen. Es gilt für alle Q2 eines Kontos, bleibt nach einem Neustart
+erhalten und holt beim Ändern sofort neue Werte. Ein kürzeres Intervall fragt
+nur die Cloud öfter ab; wie oft der Q2 selbst neue Werte meldet, bestimmt das
+Gerät.
 
 ## Aquarium-Oberfläche in der Seitenleiste
 
