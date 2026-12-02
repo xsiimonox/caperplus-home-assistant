@@ -1,7 +1,12 @@
 # Änderungsprotokoll
 
-## Unreleased
+## 0.4.0
 
+- pH-Kalibrierung mit Stabilitätsprüfung: Der pH-Wert wird alle 5 Sekunden gemessen; der Kalibrierbefehl geht erst an den Q2, wenn der Wert lange genug (Standard 60 s) innerhalb der erlaubten Schwankung (Standard 0,02 pH) bleibt. Ohne stabilen Wert nach 15 Minuten startet keine Kalibrierung.
+- Live-Anzeige im Panel mit Status, aktuellem pH, Schwankung, Abstand zum Puffer, Fortschrittsbalken und Messkurve; Warten abbrechbar.
+- Neuer Sensor „pH-Kalibrierung“ (Bereit, Wartet auf stabilen Messwert, Kalibriert, Abgeschlossen, Fehler, Abgebrochen) und neue Aktion `caperplus.cancel_ph_calibration`.
+- `caperplus.calibrate_ph` hat optionale Felder `wait_for_stable`, `stable_tolerance`, `stable_seconds`, `max_wait_minutes`.
+- Behoben: Haken und Pufferauswahl im Kalibrierformular wurden bei jeder Zustandsaktualisierung von Home Assistant zurückgesetzt.
 - Cloud-Anfragen laufen über das gemeinsame Modul `gizwits_cloud.py` (identisch mit Jebao Studio). Anmeldung, TLS und Kalibrierbefehl unverändert; neue Tests gegen eine simulierte Cloud.
 
 ## 0.3.0
