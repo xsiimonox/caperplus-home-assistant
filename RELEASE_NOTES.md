@@ -1,8 +1,7 @@
-# CaperPlus 0.4.0: pH-Kalibrierung mit Stabilitätsprüfung
+# CaperPlus 0.4.1: Kalibrierbefehl korrigiert
 
-- Die Kalibrierung wartet jetzt selbst auf einen stabilen pH-Messwert. Der Q2 wird alle 5 Sekunden abgefragt; erst wenn der Wert die eingestellte Zeit (Standard 60 s) innerhalb der erlaubten Schwankung (Standard 0,02 pH) bleibt, wird der Kalibrierbefehl gesendet. Wird der Wert in 15 Minuten nicht stabil, startet keine Kalibrierung.
-- Live-Anzeige im Panel: Status („Wartet auf stabilen Messwert“ / „Kalibriert – Gerät misst“), aktueller pH, Schwankung, Abstand zum Puffer, Stabilitätsfortschritt und Messkurve. Warten lässt sich abbrechen, solange noch nichts an das Gerät gesendet wurde.
-- Neuer Sensor „pH-Kalibrierung“ je Q2 mit demselben Status für Dashboards und Automationen.
-- Behoben: Der Haken „Sonde steht in der Pufferlösung“ sprang nach dem Anklicken sofort wieder zurück.
+- Behoben: Die Cloud lehnte den Kalibrierbefehl mit HTTP 400 ab. Er wird jetzt im Gizwits-Format (`attrs`) gesendet.
+- Fehlermeldungen der Cloud enthalten jetzt den Gizwits-Fehlercode und -text.
+- Die Stabilitätsprüfung wartet auf mindestens eine neue Meldung des Q2 seit dem Start. Das Panel zeigt, wie viele neue Meldungen kamen und wann die letzte war.
 
-Nach dem Update Home Assistant vollständig neu starten und die Oberfläche neu laden. Geprüft mit simulierten Geräten in Home Assistant und im Browser; eine Prüfung an einem echten Q2 steht noch aus.
+Nach dem Update Home Assistant vollständig neu starten und die Oberfläche neu laden. Geprüft mit simulierter Cloud und simuliertem Q2; der korrigierte Befehl ist noch nicht an einem echten Q2 bestätigt.

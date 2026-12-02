@@ -54,6 +54,16 @@ def ssl_error_detail(phase: str, error: ssl.SSLError) -> str:
     return f"{phase}: TLS-Verbindung fehlgeschlagen ({reason})"
 
 
+def cloud_error_detail(data: Any) -> str:
+    """Gizwits' own error code and message, if the response carries them."""
+    if not isinstance(data, dict):
+        return ""
+    code = data.get("error_code")
+    message = data.get("error_message") or data.get("detail_message")
+    parts = [str(part)[:120] for part in (code, message) if part not in (None, "")]
+    return f" ({', '.join(parts)})" if parts else ""
+
+
 def extract_bindings(data: Any) -> list[dict[str, Any]]:
     """Device list from a /app/bindings answer (``devices``, ``data`` or a bare list)."""
     devices = data.get("devices", data.get("data", data)) if isinstance(data, dict) else data
@@ -130,7 +140,7 @@ class GizwitsCloudClient:
                     continue
                 raise GizwitsAuthError(f"{phase}: Sitzung abgelehnt (HTTP {status})")
             if status >= 400:
-                raise GizwitsError(f"{phase}: Cloud meldet HTTP {status}")
+                raise GizwitsError(f"{phase}: Cloud meldet HTTP {status}{cloud_error_detail(data)}")
             if not isinstance(data, (dict, list)):
                 raise GizwitsError(f"{phase}: unerwartete Antwort")
             return data

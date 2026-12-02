@@ -134,6 +134,11 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
         tracker = StabilityTracker(criteria)
         cancel = self._cancel[did]
         start = time.monotonic()
+        # The cloud keeps the last report of the Q2. A value counts only once
+        # the Q2 has sent at least one new report since the start, so an old
+        # reading from before the probe went into the buffer is never used.
+        first_report = None
+        reports: set[Any] = set()
         self._set_status(
             did,
             phase=PHASE_STABILIZING,
@@ -153,6 +158,12 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
             attrs = _entity_data(data)
             now = time.monotonic()
             self.async_set_updated_data({**(self.data or {}), did: attrs})
+            updated_at = data.get("updated_at")
+            if first_report is None:
+                first_report = updated_at
+            elif updated_at is not None and updated_at != first_report:
+                reports.add(updated_at)
+            fresh = updated_at is None or bool(reports)
             ph = _ph(attrs)
             if ph is not None:
                 tracker.add(now, ph)
@@ -162,18 +173,26 @@ class CaperPlusCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
                 ph=ph,
                 spread=None if spread is None else round(spread, 3),
                 stable_seconds=round(tracker.stable_seconds),
-                progress=round(tracker.progress * 100),
+                # Never show 100 % while the Q2 has not reported since the start.
+                progress=round(tracker.progress * 100) if fresh else min(99, round(tracker.progress * 100)),
                 elapsed=round(now - start),
                 readings=self.calibration_status(did).get("readings", 0) + 1,
-                device_updated_at=data.get("updated_at"),
+                device_updated_at=updated_at,
+                device_reports=len(reports),
+                waiting_for_report=not fresh,
                 last_reading_at=time.time(),
                 samples=[
                     [round(at - start, 1), value]
                     for at, value in tracker.samples[-STATUS_SAMPLES:]
                 ],
             )
-            if tracker.is_stable:
+            if tracker.is_stable and fresh:
                 return
+            if now - start >= criteria.timeout and not fresh:
+                raise CaperPlusApiError(
+                    f"Der Q2 hat in {round(criteria.timeout / 60)} Minuten keinen neuen Messwert an die "
+                    "Cloud gemeldet. Kalibrierung nicht gestartet. Verbindung des Q2 prüfen."
+                )
             if now - start >= criteria.timeout:
                 raise CaperPlusApiError(
                     f"pH-Wert wurde innerhalb von {round(criteria.timeout / 60)} Minuten nicht stabil "

@@ -87,9 +87,12 @@ class CaperPlusApi:
         """Start pH calibration using the flow observed in the official app."""
         if not 1.0 <= target_ph <= 14.0:
             raise CaperPlusApiError("Calibration target must be from pH 1 to 14")
-        # The app posts the datapoints without the usual "attrs" wrapper.
+        # Gizwits' control endpoint only accepts datapoints inside "attrs"
+        # (or bytes inside "raw"); the bare datapoints were rejected with HTTP 400.
         await self._client.async_request("POST", f"/app/control/{did}", {
-            "cal_start": 1,
-            "cal_end": 0,
-            "cal_val": round(target_ph * 100),
+            "attrs": {
+                "cal_start": 1,
+                "cal_end": 0,
+                "cal_val": round(target_ph * 100),
+            },
         }, phase="Kalibrierung")

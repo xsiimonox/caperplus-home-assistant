@@ -1,5 +1,11 @@
 # Änderungsprotokoll
 
+## 0.4.1
+
+- Behoben: Der Kalibrierbefehl wurde von der Cloud mit HTTP 400 abgelehnt. Die Datenpunkte gehen jetzt im Gizwits-Format `{"attrs": {...}}` an `/app/control`, wie bei Jebao Studio.
+- Cloud-Fehler nennen zusätzlich den Gizwits-Fehlercode und -text (gemeinsames Modul `gizwits_cloud.py`, identisch mit Jebao Studio).
+- Stabilitätsprüfung wertet einen Messwert erst, wenn der Q2 seit dem Start mindestens eine neue Meldung an die Cloud geschickt hat. Ein alter Cloud-Wert von vor dem Eintauchen in den Puffer kann so nicht als „stabil“ durchgehen. Das Panel zeigt Anzahl und Alter der Q2-Meldungen.
+
 ## 0.4.0
 
 - pH-Kalibrierung mit Stabilitätsprüfung: Der pH-Wert wird alle 5 Sekunden gemessen; der Kalibrierbefehl geht erst an den Q2, wenn der Wert lange genug (Standard 60 s) innerhalb der erlaubten Schwankung (Standard 0,02 pH) bleibt. Ohne stabilen Wert nach 15 Minuten startet keine Kalibrierung.

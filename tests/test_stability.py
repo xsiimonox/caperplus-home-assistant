@@ -163,3 +163,36 @@ async def test_device_error_is_reported(make_coordinator):
     with pytest.raises(CaperPlusApiError, match="Fehler"):
         await coordinator.async_calibrate_ph("q2", 6.86, FAST)
     assert coordinator.calibration_status("q2")["phase"] == PHASE_ERROR
+
+
+class StaleCloud(FakeQ2):
+    """Cloud keeps returning the same old report until ``fresh_after`` reads."""
+
+    def __init__(self, fresh_after=None):
+        super().__init__([6.61] * 1000)
+        self.fresh_after = fresh_after
+
+    async def async_get_latest(self, did):
+        data = await super().async_get_latest(did)
+        if self.started is None and (self.fresh_after is None or self.reads < self.fresh_after):
+            data["updated_at"] = 1000
+        return data
+
+
+async def test_old_cloud_value_alone_never_counts_as_stable(make_coordinator):
+    device = StaleCloud()
+    coordinator = make_coordinator(device)
+    criteria = StabilityCriteria(tolerance=0.02, duration=0.05, interval=0.01, timeout=0.15)
+    with pytest.raises(CaperPlusApiError, match="keinen neuen Messwert"):
+        await coordinator.async_calibrate_ph("q2", 6.86, criteria)
+    assert device.started is None
+    status = coordinator.calibration_status("q2")
+    assert status["device_reports"] == 0 and status["waiting_for_report"]
+
+
+async def test_calibrates_once_the_q2_reports_again(make_coordinator):
+    device = StaleCloud(fresh_after=20)
+    coordinator = make_coordinator(device)
+    await coordinator.async_calibrate_ph("q2", 6.86, FAST)
+    assert device.started == 6.86
+    assert device.reads > 20
