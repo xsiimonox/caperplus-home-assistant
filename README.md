@@ -2,7 +2,7 @@
 
 ![CaperPlus Aquarium Logo](custom_components/caperplus/www/logo.svg)
 
-Version **0.4.0** · [Änderungsprotokoll](CHANGELOG.md) ·
+Version **0.4.1** · [Änderungsprotokoll](CHANGELOG.md) ·
 [Releases](https://github.com/xsiimonox/caperplus-home-assistant/releases)
 
 **Status: experimentell.** Die Datenpunktdefinition wurde erfolgreich aus der
@@ -96,9 +96,11 @@ Abgebrochen; Details als Attribute). Solange noch gewartet wird, bricht
 **Warten abbrechen** bzw. die Aktion `caperplus.cancel_ph_calibration` ab.
 Ein bereits an den Q2 gesendeter Kalibrierbefehl lässt sich nicht abbrechen.
 
-Hinweis: Die Werte kommen aus der Gizwits-Cloud. Meldet der Q2 dort selten
-neue Werte, kann ein Wert stabil erscheinen, weil er sich nicht ändert. Die
-Anzeige „zuletzt vor … s“ und die Kurve helfen bei der Einschätzung.
+Hinweis: Die Werte kommen aus der Gizwits-Cloud, die die letzte Meldung des
+Q2 bereithält. Ein Wert zählt erst, wenn der Q2 seit dem Start mindestens eine
+neue Meldung geschickt hat. Das Panel zeigt, wie viele neue Meldungen kamen und
+wann die letzte war. Meldet der Q2 nur selten, beruht „stabil“ auf wenigen
+echten Messungen.
 
 Diese Aktion kalibriert einen Pufferpunkt pro Aufruf. Wiederhole den Ablauf
 mit einem zweiten geeigneten Puffer nur, wenn das für deine Messung nötig ist.

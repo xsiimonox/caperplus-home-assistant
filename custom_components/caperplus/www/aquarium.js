@@ -141,6 +141,8 @@ class CaperPlusAquarium extends HTMLElement {
     const target = Number(s.target_ph);
     const deviation = Number.isFinite(Number(s.ph)) && s.ph !== null && Number.isFinite(target) ? Number(s.ph) - target : null;
     const age = s.last_reading_at ? Math.max(0, Math.round(Date.now()/1000 - s.last_reading_at)) : null;
+    const reportAge = Number.isFinite(Number(s.device_updated_at)) && Number(s.device_updated_at) > 1e9 ? Math.max(0, Math.round(Date.now()/1000 - Number(s.device_updated_at))) : null;
+    const ago = sec => sec < 120 ? `${sec} s` : `${Math.round(sec/60)} min`;
     const samples = Array.isArray(s.samples) ? s.samples.filter(p => Array.isArray(p) && Number.isFinite(Number(p[1]))) : [];
     let curve = '';
     if (samples.length > 1) {
@@ -153,11 +155,13 @@ class CaperPlusAquarium extends HTMLElement {
       const path = samples.map((p, i) => `${i ? 'L' : 'M'}${x(Number(p[0])).toFixed(1)},${y(Number(p[1])).toFixed(1)}`).join(' ');
       curve = `<svg class="live-curve" viewBox="0 0 320 80" role="img" aria-label="pH-Messwerte seit Start"><path d="${path}" fill="none" stroke="var(--aq-accent)" stroke-width="2"/><text x="316" y="78" text-anchor="end">${fmt(mid - half)}</text><text x="316" y="12" text-anchor="end">${fmt(mid + half)}</text></svg>`;
     }
-    const stableText = s.phase === 'stabilizing'
+    const stableText = s.phase === 'stabilizing' && s.waiting_for_report
+      ? 'Warte auf eine neue Meldung des Q2. Ältere Cloud-Werte von vor dem Start zählen nicht.'
+      : s.phase === 'stabilizing'
       ? `${Math.round(Number(s.stable_seconds) || 0)} von ${Math.round(Number(s.required_seconds) || 0)} s innerhalb ±${fmt(tol/2, 3)} pH`
       : (s.phase === 'calibrating' ? 'Messwert stabil, Kalibrierbefehl gesendet. Warte auf Bestätigung des Q2 (bis 180 s).' : '');
     return `<div class="live ${tone}" role="status" aria-live="polite">
-      <div class="live-head"><span class="pill ${tone}"><span class="pulse"></span>${escapeHtml(labels[s.phase] || s.phase)}</span>${s.phase === 'stabilizing' ? `<span class="muted">Messung ${escapeHtml(s.readings ?? 0)} · alle ${escapeHtml(s.interval ?? 5)} s${age !== null ? ` · zuletzt vor ${age} s` : ''}</span>` : ''}</div>
+      <div class="live-head"><span class="pill ${tone}"><span class="pulse"></span>${escapeHtml(labels[s.phase] || s.phase)}</span>${s.phase === 'stabilizing' ? `<span class="muted">Abfrage ${escapeHtml(s.readings ?? 0)} · alle ${escapeHtml(s.interval ?? 5)} s${age !== null ? ` · zuletzt vor ${age} s` : ''} · neue Q2-Meldungen: ${escapeHtml(s.device_reports ?? 0)}${reportAge !== null ? ` (letzte vor ${ago(reportAge)})` : ''}</span>` : ''}</div>
       <div class="live-grid"><div><small>Aktueller pH</small><b>${fmt(s.ph)}</b></div><div><small>Schwankung (${escapeHtml(Math.round(Number(s.required_seconds) || 0))} s)</small><b class="${spread !== null && tol && spread <= tol ? 'good' : ''}">${spread === null ? '—' : fmt(spread, 3)}</b><small>erlaubt ${fmt(tol, 3)}</small></div><div><small>Abstand zum Puffer ${fmt(target)}</small><b>${deviation === null ? '—' : (deviation >= 0 ? '+' : '') + fmt(deviation)}</b></div></div>
       ${s.phase === 'stabilizing' || s.phase === 'calibrating' ? `<div class="stability"><div class="stability-label"><span>Stabilität</span><span>${Math.round(progress)} %</span></div><div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progress)}"><span style="width:${Math.max(0, Math.min(100, progress))}%"></span></div><p class="muted">${escapeHtml(stableText)}</p></div>` : ''}
       ${curve}

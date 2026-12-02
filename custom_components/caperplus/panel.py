@@ -22,7 +22,7 @@ async def async_register_panel(hass):
         frontend_url_path=PANEL,
         sidebar_title="CaperPlus Aquarium",
         sidebar_icon="mdi:fish",
-        module_url=f"{URL}/aquarium.js?v=0.4.0",
+        module_url=f"{URL}/aquarium.js?v=0.4.1",
         require_admin=False,
     )
 

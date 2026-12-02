@@ -60,6 +60,9 @@ class FakeCloud:
             return FakeResponse(200, "<html>")
         if bare == "/fail":
             return FakeResponse(500, {})
+        if bare.startswith("/app/control/") and not (set(json or {}) & {"attrs", "raw"}):
+            # Like the real cloud: bare datapoints are rejected.
+            return FakeResponse(400, {"error_code": 9015, "error_message": "form invalid!"})
         return FakeResponse(200, {"ok": True})
 
 
@@ -117,7 +120,13 @@ async def test_caperplus_login_devices_and_calibration(cloud, monkeypatch):
     assert (await api.async_get_latest("a"))["attr"] == {"ph": 812}
     await api.async_start_ph_calibration("a", 7.0)
     assert cloud.requests[0][1] == "/app/login"
-    assert cloud.requests[-1][3] == {"cal_start": 1, "cal_end": 0, "cal_val": 700}
+    assert cloud.requests[-1][3] == {"attrs": {"cal_start": 1, "cal_end": 0, "cal_val": 700}}
+
+
+async def test_cloud_error_detail_is_reported(cloud):
+    client = GizwitsCloudClient(cloud.session, "app", api_base=cloud.base, token="t")
+    with pytest.raises(GizwitsError, match=r"HTTP 400 \(9015, form invalid!\)"):
+        await client.async_request("POST", "/app/control/a", {"cal_start": 1}, phase="Kalibrierung")
 
 
 async def test_caperplus_wrong_password(cloud, monkeypatch):
